@@ -4,7 +4,7 @@ umask 077
 
 readonly namespace=openbao
 readonly plugin_image='ghcr.io/openbao/openbao-plugin-secrets-oauthapp:v3.4.3@sha256:34dc0981da7ed95a8da79e6251d06cdbd6edecdb9e7bd33904c088e19ec6996c'
-readonly image_tag='integration-aggregator-openbao-ci:2.7.4'
+readonly image_tag='quay.io/integration-aggregator-openbao-ci:2.7.4'
 readonly work_dir="$(mktemp -d)"
 token_file="$(mktemp)"
 container_id=''
