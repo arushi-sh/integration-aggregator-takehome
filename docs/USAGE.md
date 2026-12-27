@@ -12,11 +12,12 @@ GitHub OAuth demo. Assignment requirements remain in the root `README.md`.
 - k6 for the performance test (`brew install k6` on macOS)
 - `curl` and `jq` for the examples below
 
-The local cluster must already have OpenBao reachable at
-`http://openbao.openbao.svc.cluster.local:8200`, the oauthapp secrets engine
-enabled at `oauth2/`, and a least-privilege service token. Local `make up`
-deploys the Go service; it does not install or change OpenBao. The script
-`ci/provision-openbao.sh` is for a disposable CI cluster only.
+Docker must be running before `make up`. The target starts Minikube when its
+selected profile is not running, then installs OpenBao and the oauthapp plugin,
+creates the least-privilege service policy and token, enables `oauth2/`, and
+deploys the Go service with the custom Helm chart. The plugin platform is
+selected from the Minikube node architecture, so the same provisioning path
+supports Apple Silicon ARM64 and GitHub Actions AMD64.
 
 ## Environment configuration
 
@@ -27,55 +28,62 @@ deploys the Go service; it does not install or change OpenBao. The script
 | `OPENBAO_TOKEN` | none | OpenBao service token; required for OpenBao operations |
 | `OAUTH_REDIRECT_URL` | `http://localhost:8080/callback` | OAuth callback URL |
 
-For a first deployment, export the service token issued by your local OpenBao
-setup. Do not use or commit a real token in a command file:
+The token is generated and stored in a Kubernetes Secret by `make up`; you do
+not need to export it. Optional deployment selectors are:
 
 ```sh
-export OPENBAO_TOKEN="<least-privilege OpenBao service token>"
+MINIKUBE_PROFILE=minikube
+KUBE_CONTEXT=minikube
+OPENBAO_NAMESPACE=openbao
+APP_NAMESPACE=integration-aggregator
 ```
 
-After `make up` creates the Kubernetes Secret, the token can be restored to
-the shell without printing it:
-
-```sh
-export OPENBAO_TOKEN="$(kubectl get secret integration-aggregator-openbao \
-  -n integration-aggregator \
-  -o jsonpath='{.data.OPENBAO_TOKEN}' | openssl base64 -d -A)"
-```
+Pass an override when invoking Make, for example
+`make up MINIKUBE_PROFILE=integration-aggregator-test`. The Kubernetes context
+defaults to the selected Minikube profile.
 
 ## Running with Makefile
 
 ```sh
 make build             # Build the service image
-make up                # Start Minikube if needed and deploy/upgrade the app
+make up                # Start Minikube if needed; provision OpenBao/plugin and deploy the app
+make up                # Safe to repeat; reuses a valid service token
 make test              # Run Go unit tests
 make integration-test  # Run the live mock-OIDC/OpenBao integration test
 make perf-test         # Load-test the token retrieval flow
-make down              # Remove the app release and app token Secret
+make down              # Remove the app and OpenBao releases and app token Secret
 ```
 
-`make up` requires `OPENBAO_TOKEN`. It builds the app image, loads it into
-Minikube, creates or updates the app Secret, and installs or upgrades the
-application Helm chart. It leaves the OpenBao release and namespace alone.
-`make down` removes only the application release, its token Secret, and the
-temporary mock OIDC resources.
+`make up` provisions OpenBao through `ci/provision-openbao.sh`, builds and loads
+the app image, creates or updates the service-token Secret, and installs or
+upgrades both Helm releases. Repeated runs verify the existing plugin and
+engine, update the policy, reuse a still-valid service token, and converge the
+deployments. If the token has expired or OpenBao has restarted in dev mode, a
+new least-privilege token is generated and the app deployment is refreshed.
+
+`make down` uninstalls the named application and OpenBao Helm releases and
+removes the app token Secret and temporary mock OIDC resources. It leaves the
+Minikube profile and namespace objects in place so unrelated cluster workloads
+are never removed. Run it with the same `MINIKUBE_PROFILE` and namespace values
+used for `make up`.
 
 ## Docker and Minikube deployment
 
-Start Docker Desktop, then start or check Minikube and deploy the service:
+Start Docker Desktop and run the complete deployment:
 
 ```sh
-minikube start
-minikube status
-export OPENBAO_TOKEN="<least-privilege OpenBao service token>"
 make up
-kubectl get pods -n integration-aggregator
-kubectl port-forward -n integration-aggregator \
+kubectl --context minikube get pods -n openbao
+kubectl --context minikube get pods -n integration-aggregator
+kubectl --context minikube port-forward -n integration-aggregator \
   service/integration-aggregator 8080:8080
 ```
 
-`make up` builds the multi-stage Docker image and loads it into Minikube before
-Helm deploys the chart. To build the image without deploying it:
+`make up` starts Minikube if needed, installs OpenBao with the architecture-
+appropriate oauthapp binary from the pinned OCI image, verifies registration,
+enables `oauth2/`, provisions the service token, then builds and loads the
+multi-stage app image before Helm deploys it. To build the app image without
+deploying it:
 
 ```sh
 docker build -t integration-aggregator:local .
@@ -146,18 +154,17 @@ helm lint deploy/helm/integration-aggregator
 make integration-test
 ```
 
-The integration test requires a working Minikube cluster, the OpenBao plugin
-enabled at `oauth2/`, and the service token Secret (or `OPENBAO_TOKEN` in the
-shell). It deploys a temporary `mock-oauth2-server`, registers a generated
+The integration test calls `make up` first, so it also works on a clean local
+machine. It deploys a temporary `mock-oauth2-server`, registers a generated
 OIDC provider through `POST /providers`, performs the authorization redirect
 and callback, and polls for a token returned by the real OpenBao plugin. The
 test client ID and secret are generated in memory. The mock resources and
 port-forwards are removed when the test exits.
 
-GitHub Actions provisions its own disposable Minikube and OpenBao setup, runs
-the same integration test, and uploads the integration log and performance
-report as workflow artifacts. It publishes the app image and Helm chart to
-GHCR on successful pushes to `main`.
+GitHub Actions installs Minikube, then runs the same `make up` path before the
+integration test. It calls `make up` repeatedly to check safe reapplication,
+uploads the integration log and performance report as artifacts, and publishes
+the app image and Helm chart to GHCR on successful pushes to `main`.
 
 ## Performance testing
 

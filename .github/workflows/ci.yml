@@ -47,11 +47,12 @@ jobs:
             https://storage.googleapis.com/minikube/releases/v1.39.0/minikube-linux-amd64 \
             --output "$RUNNER_TEMP/minikube"
           sudo install "$RUNNER_TEMP/minikube" /usr/local/bin/minikube
-          minikube start --driver=docker --cpus=4 --memory=6000mb --disk-size=20g --wait=all --wait-timeout=5m
-          kubectl get nodes
 
-      - name: Provision disposable OpenBao and oauthapp
-        run: ci/provision-openbao.sh
+      - name: Provision OpenBao and deploy through clean-machine make up
+        run: make up
+
+      - name: Verify repeated make up is safe
+        run: make up
 
       - name: Run live integration test
         run: |
@@ -77,6 +78,10 @@ jobs:
             ${{ runner.temp }}/performance-report.md
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Tear down assignment releases
+        if: always()
+        run: make down
 
   publish:
     name: Publish image and Helm chart
