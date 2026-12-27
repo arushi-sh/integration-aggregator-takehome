@@ -1,6 +1,9 @@
 package requests
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 const (
 	StatusPending   = "pending"
@@ -9,10 +12,11 @@ const (
 )
 
 type queuedRequest struct {
-	ID     string
-	Status string
-	Result json.RawMessage
-	Err    error
+	ID         string
+	Status     string
+	Result     json.RawMessage
+	Err        error
+	finishedAt time.Time
 }
 
 type PollResponse struct {

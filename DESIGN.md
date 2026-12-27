@@ -22,7 +22,8 @@ credentials and must not be stored in service files or logs. The service keeps
 only transient state and async request status/results in memory. Its token is
 scoped to the provider configuration, authorization URL, and credential paths
 the service uses. The local OIDC provider drives the automated integration
-test; it exercises the same API as a real provider.
+test. Mock OIDC is the second provider alongside GitHub, and it exercises the
+same API as a real provider.
 
 ## Scaling and production changes
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -164,6 +165,80 @@ func TestInvalidProviderAndUserAreRejected(t *testing.T) {
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("GET %s status=%d", target, recorder.Code)
 		}
+	}
+}
+
+func TestCleanupExpiresTerminalButKeepsPending(t *testing.T) {
+	service := NewService(&fakeReader{})
+	old := time.Now().Add(-terminalRetention - time.Second)
+	service.requests["old-completed"] = queuedRequest{ID: "old-completed", Status: StatusCompleted, finishedAt: old}
+	service.requests["old-failed"] = queuedRequest{ID: "old-failed", Status: StatusFailed, finishedAt: old}
+	service.requests["pending"] = queuedRequest{ID: "pending", Status: StatusPending}
+	service.requests["recent"] = queuedRequest{ID: "recent", Status: StatusCompleted, finishedAt: time.Now()}
+
+	if _, ok := service.Poll("old-completed"); ok {
+		t.Fatal("expired completed request was retained")
+	}
+	if _, ok := service.Poll("old-failed"); ok {
+		t.Fatal("expired failed request was retained")
+	}
+	if response, ok := service.Poll("pending"); !ok || response.Status != StatusPending {
+		t.Fatalf("pending request was lost: response=%#v exists=%t", response, ok)
+	}
+	if response, ok := service.Poll("recent"); !ok || response.Status != StatusCompleted {
+		t.Fatalf("recent terminal request was lost: response=%#v exists=%t", response, ok)
+	}
+}
+
+func TestTerminalCapEvictsOldestTerminalOnly(t *testing.T) {
+	service := NewService(&fakeReader{})
+	now := time.Now()
+	service.requests["pending"] = queuedRequest{ID: "pending", Status: StatusPending}
+	for i := 0; i <= maxTerminalRequests; i++ {
+		id := fmt.Sprintf("terminal-%05d", i)
+		service.requests[id] = queuedRequest{ID: id, Status: StatusCompleted, finishedAt: now.Add(time.Duration(i) * time.Nanosecond)}
+	}
+	service.mu.Lock()
+	service.cleanupLocked(now.Add(time.Second))
+	size := len(service.requests)
+	service.mu.Unlock()
+	if size != maxTerminalRequests+1 {
+		t.Fatalf("retained records=%d, want %d terminal plus pending", size, maxTerminalRequests+1)
+	}
+	if _, ok := service.Poll("terminal-00000"); ok {
+		t.Fatal("oldest terminal request was retained")
+	}
+	if response, ok := service.Poll("pending"); !ok || response.Status != StatusPending {
+		t.Fatalf("pending request was lost: response=%#v exists=%t", response, ok)
+	}
+}
+
+func TestPendingLimitRejectsWithoutDroppingRequests(t *testing.T) {
+	service := NewService(&fakeReader{})
+	for i := 0; i < maxPendingRequests; i++ {
+		id := fmt.Sprintf("pending-%04d", i)
+		service.requests[id] = queuedRequest{ID: id, Status: StatusPending}
+	}
+	if _, err := service.Start("github", "alice"); !errors.Is(err, ErrPendingLimit) {
+		t.Fatalf("Start error=%v, want pending capacity error", err)
+	}
+	if count := service.pendingCountLocked(); count != maxPendingRequests {
+		t.Fatalf("pending count=%d, want %d", count, maxPendingRequests)
+	}
+}
+
+func TestPendingLimitReturnsServiceUnavailable(t *testing.T) {
+	service := NewService(&fakeReader{})
+	for i := 0; i < maxPendingRequests; i++ {
+		id := fmt.Sprintf("pending-%04d", i)
+		service.requests[id] = queuedRequest{ID: id, Status: StatusPending}
+	}
+	router := gin.New()
+	RegisterRoutes(router, service)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/github/alice", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d, want %d", recorder.Code, http.StatusServiceUnavailable)
 	}
 }
 

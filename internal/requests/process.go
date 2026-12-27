@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,10 @@ func (p *Process) retrieve(c *gin.Context) {
 	}
 	id, err := p.service.Start(providerName, user)
 	if err != nil {
+		if errors.Is(err, ErrPendingLimit) {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "token request capacity reached"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create token request"})
 		return
 	}
