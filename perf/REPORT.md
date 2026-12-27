@@ -1,14 +1,14 @@
 # Performance report
 
-Generated: 2026-12-27 10:58 UTC
+Generated: 2026-12-27 11:25 UTC
 
 Load duration per concurrency level: `20s`.
 
 | Concurrent virtual users | p50 end-to-end latency | p95 end-to-end latency | Throughput | Successful flows |
 |---:|---:|---:|---:|---:|
-| 1 | 103.0 ms | 104.0 ms | 9.68 flows/s | 100.0% |
-| 5 | 104.0 ms | 106.0 ms | 48.48 flows/s | 100.0% |
-| 10 | 105.0 ms | 188.0 ms | 87.11 flows/s | 100.0% |
+| 1 | 104.0 ms | 104.0 ms | 9.65 flows/s | 100.0% |
+| 5 | 104.0 ms | 106.0 ms | 48.06 flows/s | 100.0% |
+| 10 | 162.0 ms | 207.1 ms | 66.57 flows/s | 100.0% |
 
 Measurements include the full asynchronous request and polling flow against the running API and OpenBao plugin. Throughput counts successfully completed token flows per second.
 
