@@ -10,6 +10,7 @@ MINIKUBE_START_ARGS ?= --driver=docker --cpus=4 --memory=6000mb --disk-size=20g 
 IMAGE ?= integration-aggregator
 IMAGE_TAG ?= $(shell (find cmd internal -type f -name '*.go' -print | LC_ALL=C sort | xargs shasum -a 256; shasum -a 256 Dockerfile go.mod go.sum) | shasum -a 256 | cut -c1-12)
 CHART_DIR := deploy/helm/integration-aggregator
+CHART_CHECKSUM ?= $(shell find $(CHART_DIR) -type f -print | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-12)
 TOKEN_SECRET := integration-aggregator-openbao
 INTEGRATION_PORT ?= 18080
 MOCK_OAUTH_PORT ?= 18081
@@ -34,15 +35,15 @@ up:
 	app_values_match() { \
 		local current_values; \
 		current_values="$$(helm get values $(RELEASE) --kube-context $(KUBE_CONTEXT) --namespace $(APP_NAMESPACE) --output json 2>/dev/null)" || return 1; \
-		printf '%s' "$$current_values" | jq -e --arg image "$(IMAGE)" --arg tag "$(IMAGE_TAG)" --arg address "http://$(OPENBAO_RELEASE).$(OPENBAO_NAMESPACE).svc.cluster.local:8200" --arg secret "$(TOKEN_SECRET)" '.image.repository == $$image and .image.tag == $$tag and .openBao.address == $$address and .openBao.tokenSecretName == $$secret' >/dev/null; \
+		printf '%s' "$$current_values" | jq -e --arg image "$(IMAGE)" --arg tag "$(IMAGE_TAG)" --arg address "http://$(OPENBAO_RELEASE).$(OPENBAO_NAMESPACE).svc.cluster.local:8200" --arg secret "$(TOKEN_SECRET)" --arg chart "$(CHART_CHECKSUM)" '.image.repository == $$image and .image.tag == $$tag and .openBao.address == $$address and .openBao.tokenSecretName == $$secret and .deployment.templateChecksum == $$chart' >/dev/null; \
 	}; \
 	if app_values_match; then echo 'Application Helm values already match; skipping upgrade'; \
-	else helm upgrade --install $(RELEASE) $(CHART_DIR) --kube-context $(KUBE_CONTEXT) --namespace $(APP_NAMESPACE) --set-string image.repository=$(IMAGE) --set-string image.tag=$(IMAGE_TAG) --set-string openBao.address=http://$(OPENBAO_RELEASE).$(OPENBAO_NAMESPACE).svc.cluster.local:8200 --set-string openBao.tokenSecretName=$(TOKEN_SECRET) --wait --timeout 180s; fi
+	else helm upgrade --install $(RELEASE) $(CHART_DIR) --kube-context $(KUBE_CONTEXT) --namespace $(APP_NAMESPACE) --set-string image.repository=$(IMAGE) --set-string image.tag=$(IMAGE_TAG) --set-string deployment.templateChecksum=$(CHART_CHECKSUM) --set-string openBao.address=http://$(OPENBAO_RELEASE).$(OPENBAO_NAMESPACE).svc.cluster.local:8200 --set-string openBao.tokenSecretName=$(TOKEN_SECRET) --wait --timeout 180s; fi
 	kubectl --context $(KUBE_CONTEXT) rollout status deployment/$(RELEASE) --namespace $(APP_NAMESPACE) --timeout=180s
 
 down:
-	@if [[ "$(MINIKUBE_PROFILE)" == minikube ]]; then \
-		echo 'Refusing to delete the shared minikube profile; use the dedicated integration-aggregator profile.' >&2; exit 1; \
+	@if [[ "$(MINIKUBE_PROFILE)" != integration-aggregator && "$(MINIKUBE_PROFILE)" != integration-aggregator-* ]]; then \
+		echo 'Refusing to delete a profile outside the reserved integration-aggregator* assignment profile family.' >&2; exit 1; \
 	fi
 	@if minikube profile list --output json 2>/dev/null | jq -e --arg profile "$(MINIKUBE_PROFILE)" '.valid[]? | select(.Name == $$profile)' >/dev/null; then \
 		minikube delete --profile $(MINIKUBE_PROFILE); \

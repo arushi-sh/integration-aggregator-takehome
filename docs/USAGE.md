@@ -39,9 +39,10 @@ APP_NAMESPACE=integration-aggregator
 ```
 
 Pass an override when invoking Make, for example
-`make up MINIKUBE_PROFILE=integration-aggregator-test`. Use only a dedicated
-profile: `make down` deletes the selected profile. The ordinary shared
-`minikube` profile is explicitly refused by `make down`.
+`make up MINIKUBE_PROFILE=integration-aggregator-test`. The exact profile name
+`integration-aggregator` and names beginning with `integration-aggregator-`
+are reserved for this assignment because `make down` can delete the selected
+profile. `make down` refuses profile names outside that reserved family.
 
 ## Running with Makefile
 
