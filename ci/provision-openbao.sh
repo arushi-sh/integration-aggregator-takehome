@@ -44,7 +44,6 @@ helm upgrade --install openbao openbao/openbao \
   --values ci/openbao-values.yaml \
   --wait \
   --timeout 180s
-kubectl rollout status statefulset/openbao --namespace "$namespace" --timeout=180s
 kubectl wait --namespace "$namespace" --for=condition=Ready pod/openbao-0 --timeout=180s
 
 bao() {
