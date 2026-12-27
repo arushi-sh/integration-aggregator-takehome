@@ -4,7 +4,7 @@ APP_NAMESPACE ?= integration-aggregator
 RELEASE ?= integration-aggregator
 OPENBAO_NAMESPACE ?= openbao
 OPENBAO_RELEASE ?= openbao
-MINIKUBE_PROFILE ?= minikube
+MINIKUBE_PROFILE ?= integration-aggregator
 KUBE_CONTEXT ?= $(MINIKUBE_PROFILE)
 MINIKUBE_START_ARGS ?= --driver=docker --cpus=4 --memory=6000mb --disk-size=20g --wait=all --wait-timeout=5m
 IMAGE ?= integration-aggregator
@@ -40,13 +40,13 @@ up:
 	kubectl --context $(KUBE_CONTEXT) rollout status deployment/$(RELEASE) --namespace $(APP_NAMESPACE) --timeout=180s
 
 down:
-	@if kubectl --context $(KUBE_CONTEXT) get namespace $(APP_NAMESPACE) >/dev/null 2>&1; then \
-		helm uninstall $(RELEASE) --kube-context $(KUBE_CONTEXT) --namespace $(APP_NAMESPACE) --ignore-not-found; \
-		kubectl --context $(KUBE_CONTEXT) delete secret $(TOKEN_SECRET) --namespace $(APP_NAMESPACE) --ignore-not-found; \
-		kubectl --context $(KUBE_CONTEXT) delete -f deploy/test/mock-oauth2-server.yaml --namespace $(APP_NAMESPACE) --ignore-not-found; \
+	@if [[ "$(MINIKUBE_PROFILE)" == minikube ]]; then \
+		echo 'Refusing to delete the shared minikube profile; use the dedicated integration-aggregator profile.' >&2; exit 1; \
 	fi
-	@if kubectl --context $(KUBE_CONTEXT) get namespace $(OPENBAO_NAMESPACE) >/dev/null 2>&1; then \
-		helm uninstall $(OPENBAO_RELEASE) --kube-context $(KUBE_CONTEXT) --namespace $(OPENBAO_NAMESPACE) --ignore-not-found; \
+	@if minikube profile list --output json 2>/dev/null | jq -e --arg profile "$(MINIKUBE_PROFILE)" '.valid[]? | select(.Name == $$profile)' >/dev/null; then \
+		minikube delete --profile $(MINIKUBE_PROFILE); \
+	else \
+		echo 'Dedicated Minikube profile is already absent'; \
 	fi
 
 test:

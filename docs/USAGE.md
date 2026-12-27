@@ -32,15 +32,16 @@ The token is generated and stored in a Kubernetes Secret by `make up`; you do
 not need to export it. Optional deployment selectors are:
 
 ```sh
-MINIKUBE_PROFILE=minikube
-KUBE_CONTEXT=minikube
+MINIKUBE_PROFILE=integration-aggregator
+KUBE_CONTEXT=integration-aggregator
 OPENBAO_NAMESPACE=openbao
 APP_NAMESPACE=integration-aggregator
 ```
 
 Pass an override when invoking Make, for example
-`make up MINIKUBE_PROFILE=integration-aggregator-test`. The Kubernetes context
-defaults to the selected Minikube profile.
+`make up MINIKUBE_PROFILE=integration-aggregator-test`. Use only a dedicated
+profile: `make down` deletes the selected profile. The ordinary shared
+`minikube` profile is explicitly refused by `make down`.
 
 ## Running with Makefile
 
@@ -61,11 +62,10 @@ engine, update the policy, reuse a still-valid service token, and converge the
 deployments. If the token has expired or OpenBao has restarted in dev mode, a
 new least-privilege token is generated and the app deployment is refreshed.
 
-`make down` uninstalls the named application and OpenBao Helm releases and
-removes the app token Secret and temporary mock OIDC resources. It leaves the
-Minikube profile and namespace objects in place so unrelated cluster workloads
-are never removed. Run it with the same `MINIKUBE_PROFILE` and namespace values
-used for `make up`.
+`make down` deletes the dedicated Minikube profile selected by
+`MINIKUBE_PROFILE`. This removes its application and OpenBao releases, all
+assignment namespaces and resources, and the cluster itself. It does not touch
+other Minikube profiles. Use the same profile value used for `make up`.
 
 ## Docker and Minikube deployment
 
@@ -73,9 +73,9 @@ Start Docker Desktop and run the complete deployment:
 
 ```sh
 make up
-kubectl --context minikube get pods -n openbao
-kubectl --context minikube get pods -n integration-aggregator
-kubectl --context minikube port-forward -n integration-aggregator \
+kubectl --context integration-aggregator get pods -n openbao
+kubectl --context integration-aggregator get pods -n integration-aggregator
+kubectl --context integration-aggregator port-forward -n integration-aggregator \
   service/integration-aggregator 8080:8080
 ```
 

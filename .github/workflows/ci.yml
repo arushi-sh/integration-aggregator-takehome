@@ -12,6 +12,9 @@ jobs:
     name: Tests and integration smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      MINIKUBE_PROFILE: integration-aggregator
+      KUBE_CONTEXT: integration-aggregator
     permissions:
       contents: read
     steps:
@@ -26,7 +29,7 @@ jobs:
 
       - name: Check formatting
         run: |
-          files="$(gofmt -l $(find cmd internal test -type f -name '*.go' -print))"
+          files="$(gofmt -l $(find cmd internal tests -type f -name '*.go' -print))"
           if [ -n "$files" ]; then
             printf 'Go files need gofmt:\n%s\n' "$files"
             exit 1
