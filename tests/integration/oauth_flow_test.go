@@ -49,7 +49,7 @@ func TestIntegrationOAuthFlow(t *testing.T) {
 	}
 
 	connectURL := fmt.Sprintf("%s/providers/%s/users/%s/connect", serviceURL, url.PathEscape(providerName), url.PathEscape(userName))
-	connectResponse := getJSON(t, client, connectURL)
+	connectResponse := postEmpty(t, client, connectURL)
 	var connect struct {
 		AuthURL string `json:"auth_url"`
 		State   string `json:"state"`
@@ -185,6 +185,23 @@ func postJSON(t *testing.T, client *http.Client, endpoint string, body any) int 
 func getJSON(t *testing.T, client *http.Client, endpoint string) []byte {
 	t.Helper()
 	response := getResponse(t, client, endpoint)
+	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close()
+		t.Fatalf("request returned HTTP %d, want %d", response.StatusCode, http.StatusOK)
+	}
+	return readBody(t, response)
+}
+
+func postEmpty(t *testing.T, client *http.Client, endpoint string) []byte {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, endpoint, nil)
+	if err != nil {
+		t.Fatal("create request")
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal("send request to service")
+	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
 		t.Fatalf("request returned HTTP %d, want %d", response.StatusCode, http.StatusOK)

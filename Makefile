@@ -53,7 +53,7 @@ integration-test:
 	curl -fsS http://127.0.0.1:$(INTEGRATION_PORT)/health >/dev/null 2>&1; \
 	curl -fsS http://127.0.0.1:$(MOCK_OAUTH_PORT)/isalive >/dev/null 2>&1; \
 	INTEGRATION_BASE_URL=http://127.0.0.1:$(INTEGRATION_PORT) \
-	MOCK_OAUTH_BASE_URL=http://127.0.0.1:$(MOCK_OAUTH_PORT) \
+	MOCK_OIDC_BASE_URL=http://127.0.0.1:$(MOCK_OAUTH_PORT) \
 	MOCK_OIDC_ISSUER_URL=http://mock-oauth2-server.$(APP_NAMESPACE).svc.cluster.local:8080/default \
 	go test -count=1 -run '^TestIntegrationOAuthFlow$$' ./tests/integration
 
