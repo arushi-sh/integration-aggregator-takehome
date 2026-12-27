@@ -19,6 +19,13 @@ def format_ms(value: object) -> str:
     return f"{value:.1f} ms"
 
 
+def required_metric_values(summary: dict, name: str, path: Path) -> dict:
+    values = metric_values(summary, name)
+    if not values:
+        raise ValueError(f"{path}: required k6 metric {name!r} is missing or has no values")
+    return values
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results-dir", type=Path, required=True)
@@ -39,15 +46,25 @@ def main() -> int:
         with summary_path.open(encoding="utf-8") as summary_file:
             summary = json.load(summary_file)
         found += 1
-        latency = metric_values(summary, "token_flow_duration")
-        success = metric_values(summary, "token_flow_success")
-        iterations = metric_values(summary, "iterations")
-        success_rate = success.get("rate", 0)
-        throughput = iterations.get("rate", 0) * success_rate
+        latency = required_metric_values(summary, "token_flow_duration", summary_path)
+        success = required_metric_values(summary, "token_flow_success", summary_path)
+        if "rate" in success:
+            success_rate = success["rate"]
+        else:
+            attempts = success.get("passes", 0) + success.get("fails", 0)
+            if attempts == 0:
+                raise ValueError(f"{summary_path}: token_flow_success has no attempts")
+            success_rate = success["passes"] / attempts
+
+        if "passes" in success and summary.get("state", {}).get("testRunDurationMs", 0) > 0:
+            throughput = success["passes"] / (summary["state"]["testRunDurationMs"] / 1000)
+        else:
+            iterations = required_metric_values(summary, "iterations", summary_path)
+            throughput = iterations["rate"] * success_rate
         rows.append(
             "| {level} | {p50} | {p95} | {throughput:.2f} flows/s | {success:.1%} |".format(
                 level=level,
-                p50=format_ms(latency.get("p(50)")),
+                p50=format_ms(latency.get("p(50)", latency.get("med"))),
                 p95=format_ms(latency.get("p(95)")),
                 throughput=throughput,
                 success=success_rate,

@@ -17,6 +17,7 @@ PERF_PORT ?= 18082
 PERF_DURATION ?= 20s
 PERF_LEVELS ?= 1 5 10
 PERF_REPORT ?= perf/REPORT.md
+PERF_RESULTS_DIR ?=
 
 .PHONY: build up down test integration-test perf-test
 
@@ -73,16 +74,18 @@ integration-test:
 perf-test:
 	@command -v k6 >/dev/null 2>&1 || { echo "k6 is required (macOS: brew install k6)" >&2; exit 1; }
 	@set -e; \
-	results="$$(mktemp -d)"; app_pf=; status=0; \
-	cleanup() { if [[ -n "$$app_pf" ]]; then kill "$$app_pf" >/dev/null 2>&1 || true; wait "$$app_pf" >/dev/null 2>&1 || true; fi; rm -rf "$$results"; }; \
+	results="$(PERF_RESULTS_DIR)"; keep_results=0; \
+	if [[ -z "$$results" ]]; then results="$$(mktemp -d)"; else mkdir -p "$$results"; keep_results=1; fi; \
+	app_pf=; status=0; \
+	cleanup() { if [[ -n "$$app_pf" ]]; then kill "$$app_pf" >/dev/null 2>&1 || true; wait "$$app_pf" >/dev/null 2>&1 || true; fi; if [[ "$$keep_results" != 1 ]]; then rm -rf "$$results"; fi; }; \
 	trap cleanup EXIT; \
 	kubectl --context $(KUBE_CONTEXT) port-forward --namespace $(APP_NAMESPACE) service/$(RELEASE) $(PERF_PORT):8080 >/dev/null 2>&1 & app_pf=$$!; \
 	ready=0; for attempt in $$(seq 1 30); do if curl -fsS http://127.0.0.1:$(PERF_PORT)/health >/dev/null 2>&1; then ready=1; break; fi; sleep 1; done; \
 	if [[ "$$ready" != 1 ]]; then echo "service port-forward did not become ready" >&2; exit 1; fi; \
 	for vus in $(PERF_LEVELS); do \
 	  if ! k6 run --vus "$$vus" --duration "$(PERF_DURATION)" \
-	    --summary-export "$$results/summary-$$vus.json" \
 	    -e BASE_URL=http://127.0.0.1:$(PERF_PORT) \
+	    -e SUMMARY_PATH="$$results/summary-$$vus.json" \
 	    -e PROVIDER=integration-test -e USER=test-user \
 	    perf/token_retrieval.js; then status=1; fi; \
 	done; \

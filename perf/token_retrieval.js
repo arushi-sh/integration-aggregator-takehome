@@ -62,3 +62,19 @@ export default function () {
 
   flowSuccess.add(false);
 }
+
+// Export the same aggregated metrics shown in k6's terminal summary. The
+// Makefile supplies SUMMARY_PATH for each concurrency level.
+export function handleSummary(data) {
+  const success = data.metrics.token_flow_success.values;
+  const passes = success.passes || 0;
+  const attempts = passes + (success.fails || 0);
+  const rate = attempts > 0 ? passes / attempts : 0;
+  const outputs = {
+    stdout: `token_flow_success: ${(rate * 100).toFixed(2)}% (${passes}/${attempts})\n`,
+  };
+  if (__ENV.SUMMARY_PATH) {
+    outputs[__ENV.SUMMARY_PATH] = JSON.stringify(data);
+  }
+  return outputs;
+}
